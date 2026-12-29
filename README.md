@@ -1,0 +1,114 @@
+# Gabizinha AI — Frontend (React Native / Expo)
+
+App Android da assistente **Gabizinha AI**, feito 100% em React Native com
+Expo (SDK 58) + TypeScript. Consome o backend em
+`https://gabiia-backend.onrender.com/api/v1`.
+
+## Requisitos
+
+- Node.js 20+ (testado com Node 24)
+- Conta no [Expo](https://expo.dev) (para EAS Build) — `npx eas-cli@latest login`
+- Celular com Android 8+ (ou emulador) para testar
+
+## Setup
+
+```bash
+npm install
+cp .env.example .env   # opcional: o default já é a API de produção
+```
+
+Variáveis de ambiente (`.env`):
+
+| Variável | Default | Descrição |
+|---|---|---|
+| `EXPO_PUBLIC_API_URL` | `https://gabiia-backend.onrender.com/api/v1` | Base URL da API |
+
+> **Nenhuma outra chave pode existir no app.** Segredos (`NVIDIA_API_KEY`,
+> `SECRET_KEY` etc.) ficam só no backend.
+
+## Desenvolvimento
+
+```bash
+npx expo start          # Metro + Expo Go (QR code / emulador)
+npx expo start --android
+```
+
+Comandos de verificação (usados como "porta" entre as fases):
+
+```bash
+npx @expo/agent-cli typecheck   # TypeScript sem erros
+npx @expo/agent-cli lint        # ESLint sem erros
+npx @expo/agent-cli status      # estado do projeto/dispositivo
+```
+
+> O STT de voz (`@react-native-voice/voice`) não roda no Expo Go: exige
+> development build (`npx expo run:android` ou perfil `development` do EAS).
+>
+> As notificações locais de lembrete (`expo-notifications`) também exigem
+> development build para funcionar no dispositivo; no Expo Go/web usam a
+> API do navegador (`window.Notification`) como fallback.
+
+## Notificações de lembrete (Fase 8)
+
+- Canal nativo `lembretes` configurado via config plugin em `app.config.ts`
+  (`color: '#4DA6FF'`, `defaultChannel: 'lembretes'`, `enableRemoteNotifications: false`).
+- O app consulta `GET /tasks/due-reminders` a cada 15 s e, quando há um
+  lembrete vencido, dispara uma notificação local e chama
+  `POST /tasks/{id}/notification-sent` (só se a notificação foi apresentada).
+- Polling com mutex (`executando`) para evitar disparos duplicados.
+
+## Estrutura
+
+```text
+assets/
+├── images/home.jpg        # referência do design da Home
+└── videos/{normal,feliz,brava}.mp4   # vídeos do avatar por humor
+src/
+├── app/                   # rotas (expo-router): index, login, home, chat, conversas, conversa/[id], tarefas
+├── api/client.ts          # base URL + erros amigáveis
+├── components/            # componentes reutilizáveis (ConfirmDialog)
+├── notifications/         # expo-notifications + monitor de lembretes (Fase 8)
+├── storage/               # persistência do JWT (Fase 2)
+├── utils/                 # datas (Fase 8)
+├── voice/                 # STT/TTS (Fase 7)
+└── theme/                 # cores/spacing extraídos do home.jpg
+app.config.ts              # config Expo (nome, ícone, permissões + plugin expo-notifications)
+eas.json                   # perfis de build (development/preview/production)
+```
+
+## Build do APK
+
+```bash
+npx eas-cli@latest login
+npx eas-cli@latest build -p android --profile preview   # gera APK instalável
+```
+
+Perfis do `eas.json`:
+
+- `development` — dev client para testar voz/localmente
+- `preview` — **APK** de teste (`android.buildType: "apk"`)
+- `production` — AAB para a Play Store
+
+## Roteiro de fases
+
+O plano completo está em [`PROMPT.md`](./PROMPT.md) — 11 fases, cada uma com
+teste real antes de avançar:
+
+0. Backend: campo `mood` ✅
+1. Scaffold do app ✅
+2. API client + autenticação
+3. Home (design do `home.jpg`) + vídeo padrão
+4. Chat por texto
+5. Troca de humor por `mood`
+6. Animações three.js
+7. Voz estilo Alexa
+8. Conversas, tarefas e notificações ✅ (testado E2E no web headless)
+   - Lista de conversas/histórico, continuar conversa (`conversation_id`), excluir com confirmação
+   - CRUD de tarefas com query params (sem body JSON): criar, concluir/reabrir, editar, excluir
+   - Notificação local de lembrete: `GET /tasks/due-reminders` → `window.Notification` → `POST /tasks/{id}/notification-sent`
+   - Backend: `GET /conversations/{id}` retorna `404` para conversa inexistente/alheia (correção pontual, commit 3967174)
+9. Polimento ✅
+   - Estados de erro/offline: `client.ts` traduz status 0 (sem rede) e 429 (rate limit) em mensagens amigáveis pt-BR; todas as telas exibem `erroBox`
+   - Acessibilidade: `accessibilityRole`/`accessibilityLabel`/`accessibilityState`/`accessibilityHint` em VoiceButton, ConfirmDialog, MessageBubble, tarefas e conversas
+   - Ícone/nome do app: `app.config.ts` (`name: 'Gabizinha AI'`, `slug`, `icon`, `adaptiveIcon`)
+10. APK (teste em dispositivo real, Fase 10 do PROMPT.md)
