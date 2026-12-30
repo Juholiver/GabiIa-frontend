@@ -1,0 +1,3 @@
+# Patches do patch-package precisam de LF em todas as plataformas
+# (git apply quebra com CRLF).
+patches/*.patch text eol=lf
