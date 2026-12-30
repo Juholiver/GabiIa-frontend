@@ -1,0 +1,95 @@
+diff --git a/node_modules/@react-native-voice/voice/android/build.gradle b/node_modules/@react-native-voice/voice/android/build.gradle
+index 8fce879..012a3fa 100644
+--- a/node_modules/@react-native-voice/voice/android/build.gradle
++++ b/node_modules/@react-native-voice/voice/android/build.gradle
+@@ -1,67 +1,25 @@
++// PATCH (patch-package) — build.gradle original do @react-native-voice/voice@3.2.4:
++// usava jcenter() (removido no Gradle 9), DSL antiga (compileSdkVersion) e
++// buildscript com AGP 3.3.2, quebrando o EAS Build com AGP 9 / Gradle 9.
++// Ver patches/@react-native-voice+voice+3.2.4.patch
+ apply plugin: 'com.android.library'
+ 
+-repositories {
+-    mavenLocal()
+-    jcenter()
+-    maven {
+-        // For developing the library outside the context of the example app, expect `react-native`
+-        // to be installed at `./node_modules`.
+-        url "$projectDir/../node_modules/react-native/android"
+-    }
+-    maven {
+-        // For developing the example app.
+-        url "$projectDir/../../react-native/android"
+-    }
+-}
+-
+-def DEFAULT_COMPILE_SDK_VERSION = 28
+-def DEFAULT_BUILD_TOOLS_VERSION = "28.0.3"
+-def DEFAULT_TARGET_SDK_VERSION = 28
+-def DEFAULT_SUPPORT_LIB_VERSION = "28.0.0"
+-
+ android {
+-    compileSdkVersion rootProject.hasProperty('compileSdkVersion') ? rootProject.compileSdkVersion : DEFAULT_COMPILE_SDK_VERSION
+-    buildToolsVersion rootProject.hasProperty('buildToolsVersion') ? rootProject.buildToolsVersion : DEFAULT_BUILD_TOOLS_VERSION
++    namespace = 'com.wenkesj.voice'
++    // Espelha o compileSdk do app (Expo SDK 58 / Android 16 = API 36).
++    compileSdk = 36
+ 
+     defaultConfig {
+-        minSdkVersion 15
+-        targetSdkVersion rootProject.hasProperty('targetSdkVersion') ? rootProject.targetSdkVersion : DEFAULT_TARGET_SDK_VERSION
+-        versionCode 1
+-        versionName "1.0"
+-    }
+-    buildTypes {
+-        release {
+-            minifyEnabled false
+-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+-        }
+-    }
+-}
+-
+-buildscript {
+-    if (project == rootProject) {
+-        repositories {
+-            jcenter()
+-        }
+-        dependencies {
+-            classpath 'com.android.tools.build:gradle:3.3.2'
+-
+-            // NOTE: Do not place your application dependencies here; they belong
+-            // in the individual module build.gradle files
+-        }
++        // minSdk do React Native 0.88 (o original usava 15).
++        minSdk = 24
+     }
+ }
+ 
+-allprojects {
+-    repositories {
+-        jcenter()
+-    }
+-}
+-
+-def supportVersion = rootProject.hasProperty('supportLibVersion') ? rootProject.supportLibVersion : DEFAULT_SUPPORT_LIB_VERSION
+-
+ dependencies {
+     implementation fileTree(dir: 'libs', include: ['*.jar'])
+-    testImplementation 'junit:junit:4.12'
+-    implementation "com.android.support:appcompat-v7:${supportVersion}"
++    // Usado por VoiceModule.java (androidx.annotation.NonNull).
++    implementation 'androidx.annotation:annotation:1.9.1'
++    // Substituído por com.facebook.react:react-android pelo
++    // React Native Gradle Plugin (DependencyUtils.configureDependencies).
+     implementation 'com.facebook.react:react-native:+'
+ }
+diff --git a/node_modules/@react-native-voice/voice/android/src/main/AndroidManifest.xml b/node_modules/@react-native-voice/voice/android/src/main/AndroidManifest.xml
+index 9a75230..0bbc6c3 100644
+--- a/node_modules/@react-native-voice/voice/android/src/main/AndroidManifest.xml
++++ b/node_modules/@react-native-voice/voice/android/src/main/AndroidManifest.xml
+@@ -1,5 +1,4 @@
+ <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+-    package="com.wenkesj.voice"
+     xmlns:tools="http://schemas.android.com/tools">
+ 
+     <uses-sdk tools:overrideLibrary="com.facebook.react" />

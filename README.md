@@ -89,6 +89,11 @@ Perfis do `eas.json`:
 - `preview` — **APK** de teste (`android.buildType: "apk"`)
 - `production` — AAB para a Play Store
 
+> **Nota (Fase 10):** o `@react-native-voice/voice@3.2.4` (versão mais nova)
+> ainda usa `jcenter()` e DSL antiga de AGP, quebrando o Gradle 9 do EAS Build.
+> O `patches/@react-native-voice+voice+3.2.4.patch` (via `patch-package`, roda
+> no `postinstall`) corrige `build.gradle`/`AndroidManifest.xml` do pacote.
+
 ## Roteiro de fases
 
 O plano completo está em [`PROMPT.md`](./PROMPT.md) — 11 fases, cada uma com
