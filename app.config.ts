@@ -43,6 +43,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   plugins: [
     'expo-router',
     'expo-video',
+    // Áudio falado da Gabizinha (voz Francisca via Edge-TTS — Fase 11).
+    // Só reprodução: o plugin garante a configuração nativa de áudio.
+    'expo-audio',
     [
       // STT (Fase 7): adiciona RECORD_AUDIO no Android e os textos de
       // permissão de microfone/reconhecimento de fala no iOS (pt-BR).
