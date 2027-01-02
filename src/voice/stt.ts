@@ -56,8 +56,48 @@ function plataformaSuportada(): boolean {
   return Platform.OS === 'android' || Platform.OS === 'ios';
 }
 
-/** Verifica se o `@react-native-voice/voice` está linkado e com motor de fala. */
+/** Hipótese de transcrição da Web Speech API. */
+type HipoteseWeb = { transcript?: string };
+
+/** Um resultado do reconhecedor web (`isFinal` + primeira hipótese). */
+type ResultadoWeb = { isFinal?: boolean; 0?: HipoteseWeb };
+
+type EventoResultadoWeb = { results?: ArrayLike<ResultadoWeb> };
+type EventoErroWeb = { error?: string };
+
+/** Reconhecedor da Web Speech API (Chrome/Edge — web). */
+type ReconhecedorWeb = {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onstart: ((evento: unknown) => void) | null;
+  onresult: ((evento: EventoResultadoWeb) => void) | null;
+  onerror: ((evento: EventoErroWeb) => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+  abort: () => void;
+};
+
+/** Instância web ativa (uma por vez, igual ao nativo). */
+let reconhecedorWebAtual: ReconhecedorWeb | null = null;
+
+/** Construtor da Web Speech API se o navegador expuser (Chrome/Edge). */
+function construtorReconhecedorWeb(): (new () => ReconhecedorWeb) | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  const janela = window as unknown as Record<string, unknown>;
+  const construtor = janela.SpeechRecognition ?? janela.webkitSpeechRecognition;
+  return typeof construtor === 'function' ? (construtor as new () => ReconhecedorWeb) : null;
+}
+
+/** Verifica se há motor de fala: nativo (`@react-native-voice/voice`) ou web. */
 export async function verificarDisponibilidade(): Promise<boolean> {
+  if (Platform.OS === 'web') {
+    // Web: Web Speech API do navegador (Chrome/Edge).
+    return construtorReconhecedorWeb() !== null;
+  }
   if (!plataformaSuportada()) {
     return false;
   }
@@ -79,6 +119,13 @@ export async function verificarDisponibilidade(): Promise<boolean> {
  * - Web: reconhecimento indisponível — degrada para texto.
  */
 export async function pedirPermissaoMicrofone(): Promise<ResultadoPermissao> {
+  if (Platform.OS === 'web') {
+    // O navegador pede a permissão no primeiro start() e responde 'not-allowed'
+    // pelo evento de erro caso o usuário nego.
+    return construtorReconhecedorWeb()
+      ? { concedida: true }
+      : { concedida: false, mensagem: MENSAGENS_VOZ.indisponivel };
+  }
   if (!plataformaSuportada()) {
     return { concedida: false, mensagem: MENSAGENS_VOZ.indisponivel };
   }
@@ -171,10 +218,10 @@ export function mensagemErroAmigavel(entrada: unknown): string {
   const tem = (...codigos: string[]) => codigos.includes(codigo);
   const combina = (padrao: RegExp) => padrao.test(texto);
 
-  if (tem('9') || combina(/permission|not permitted|denied/)) {
+  if (tem('9') || combina(/permission|not permitted|denied|not-allowed|service-not-allowed/)) {
     return MENSAGENS_VOZ.semPermissao;
   }
-  if (tem('7') || combina(/no match|no_match|no speech/)) {
+  if (tem('7') || combina(/no match|no_match|no speech|no-speech/)) {
     return MENSAGENS_VOZ.naoEntendi;
   }
   if (tem('6') || combina(/speech timeout|timeout_no_speech/)) {
@@ -227,10 +274,116 @@ function encerrarSessao(
 }
 
 /**
+ * Inicia uma sessão de escuta no web via Web Speech API (Chrome/Edge).
+ * O navegador reconhece em pt-BR e pede a permissão de microfone no start().
+ */
+function iniciarEscutaWeb(retornos: RetornosEscuta): ResultadoInicio {
+  const Construtor = construtorReconhecedorWeb();
+  if (!Construtor) {
+    return { ok: false, mensagem: MENSAGENS_VOZ.indisponivel };
+  }
+
+  // Se houver sessão anterior presa (web ou nativa), encerra antes de começar.
+  if (sessaoAtual) {
+    void cancelarEscuta();
+  }
+
+  const sessao: Sessao = {
+    retornos,
+    ultimoParcial: '',
+    finalizada: false,
+    timerFinalizacao: null,
+  };
+  sessaoAtual = sessao;
+
+  const reconhecedor = new Construtor();
+  reconhecedor.lang = IDIOMA_ESCUTA;
+  reconhecedor.continuous = true;
+  reconhecedor.interimResults = true;
+
+  reconhecedor.onstart = () => {
+    if (sessaoAtual === sessao && !sessao.finalizada) {
+      retornos.aoIniciar?.();
+    }
+  };
+
+  reconhecedor.onresult = (evento) => {
+    if (sessaoAtual !== sessao || sessao.finalizada) {
+      return;
+    }
+    const resultados = evento?.results;
+    if (!resultados) {
+      return;
+    }
+    let parcial: string | null = null;
+    let final: string | null = null;
+    for (let i = 0; i < resultados.length; i++) {
+      const item = resultados[i];
+      const texto = item?.[0]?.transcript?.trim();
+      if (!texto) {
+        continue;
+      }
+      if (item.isFinal) {
+        final = texto;
+      } else {
+        parcial = texto;
+      }
+    }
+    if (parcial) {
+      sessao.ultimoParcial = parcial;
+      retornos.aoParcial?.(parcial);
+    }
+    if (final) {
+      encerrarSessao(sessao, 'resultado', final);
+    }
+  };
+
+  reconhecedor.onerror = (evento) => {
+    if (sessaoAtual !== sessao || sessao.finalizada) {
+      return;
+    }
+    const codigo = evento?.error;
+    if (codigo === 'aborted' || codigo === 'canceled') {
+      return; // cancelamento manual — quem chamou já tratou o fim.
+    }
+    encerrarSessao(sessao, 'erro', undefined, mensagemErroAmigavel(codigo));
+  };
+
+  reconhecedor.onend = () => {
+    if (sessaoAtual !== sessao || sessao.finalizada) {
+      return;
+    }
+    // O motor parou sem resultado final: usa a última transcrição parcial.
+    if (sessao.ultimoParcial) {
+      encerrarSessao(sessao, 'resultado', sessao.ultimoParcial);
+    } else {
+      encerrarSessao(sessao, 'erro', undefined, MENSAGENS_VOZ.nadaOuvido);
+    }
+  };
+
+  try {
+    reconhecedor.start();
+    reconhecedorWebAtual = reconhecedor;
+    return { ok: true };
+  } catch {
+    if (sessaoAtual === sessao && !sessao.finalizada) {
+      sessao.finalizada = true;
+      limparTimer(sessao);
+      sessaoAtual = null;
+    }
+    reconhecedorWebAtual = null;
+    return { ok: false, mensagem: MENSAGENS_VOZ.generico };
+  }
+}
+
+/**
  * Inicia uma sessão de escuta em pt-BR (Fase 7).
  * Deve ser chamado após `pedirPermissaoMicrofone()` conceder.
  */
 export async function iniciarEscuta(retornos: RetornosEscuta): Promise<ResultadoInicio> {
+  if (Platform.OS === 'web') {
+    return iniciarEscutaWeb(retornos);
+  }
   if (!plataformaSuportada()) {
     return { ok: false, mensagem: MENSAGENS_VOZ.indisponivel };
   }
@@ -325,6 +478,15 @@ export async function pararEscuta(): Promise<void> {
     }
   }, 2500);
 
+  if (Platform.OS === 'web') {
+    try {
+      reconhecedorWebAtual?.stop();
+    } catch {
+      // O timer acima encerra a sessão mesmo se o stop falhar.
+    }
+    return;
+  }
+
   try {
     await Voice.stop();
   } catch {
@@ -340,6 +502,15 @@ export async function cancelarEscuta(): Promise<void> {
     limparTimer(sessao);
     sessaoAtual = null;
     sessao.retornos.aoFinalizar?.();
+  }
+  if (Platform.OS === 'web') {
+    try {
+      reconhecedorWebAtual?.abort();
+    } catch {
+      // Melhor esforço.
+    }
+    reconhecedorWebAtual = null;
+    return;
   }
   if (!plataformaSuportada()) {
     return;

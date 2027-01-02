@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -11,8 +11,9 @@ import {
 
 import { Scene3DWrapper } from '@/components/Scene3D';
 import { authApi, type UserInfo } from '@/api/auth';
-import { AvatarGabizinha } from '@/components/AvatarGabizinha';
+import { AvatarGabizinha, type Mood } from '@/components/AvatarGabizinha';
 import { useLembretesNotificacoes } from '@/notifications/useLembretesNotificacoes';
+import { obterMood } from '@/storage/mood';
 import { obterToken, removerToken } from '@/storage/token';
 import { colors, font, radius, spacing } from '@/theme';
 
@@ -27,9 +28,24 @@ const ONDA = [6, 14, 22, 12, 26, 9, 18, 7, 24, 15, 10, 21, 13, 26, 8, 17, 23, 11
 export default function HomeScreen() {
   const [usuario, setUsuario] = useState<UserInfo | null>(null);
   const [carregando, setCarregando] = useState(true);
+  // Último humor do chat (persistido): a Home mostra o mesmo humor da conversa.
+  const [mood, setMood] = useState<Mood>('normal');
 
   // Lembretes vencidos disparam notificação local enquanto a Home está montada (Fase 8).
   useLembretesNotificacoes(!carregando);
+
+  // Recarrega o humor a cada foco (volta do chat) para refletir a última resposta.
+  useFocusEffect(
+    useCallback(() => {
+      let ativo = true;
+      void obterMood().then((m) => {
+        if (ativo) setMood(m);
+      });
+      return () => {
+        ativo = false;
+      };
+    }, []),
+  );
 
   useEffect(() => {
     let ativo = true;
@@ -71,7 +87,7 @@ export default function HomeScreen() {
   }
 
   return (
-    <Scene3DWrapper mood="normal">
+    <Scene3DWrapper mood={mood}>
       <ScrollView style={styles.container} contentContainerStyle={styles.conteudo}>
         {/* Saudação (home.jpg: "Hello, Alex / What would you like…") */}
         <View style={styles.card}>
@@ -98,7 +114,7 @@ export default function HomeScreen() {
           </View>
 
           <View style={styles.anel}>
-            <AvatarGabizinha mood="normal" />
+            <AvatarGabizinha mood={mood} />
           </View>
 
           <View style={styles.bolha}>
@@ -110,8 +126,21 @@ export default function HomeScreen() {
         <Pressable
           style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
           onPress={() => router.push('/chat')}
+          accessibilityRole="button"
+          accessibilityLabel="Conversar por texto com a Gabizinha"
         >
           <Text style={styles.primaryButtonText}>Conversar</Text>
+        </Pressable>
+
+        {/* Voz direta (Fase 10): 🎤 abre o chat já com o microfone escutando */}
+        <Pressable
+          style={({ pressed }) => [styles.voiceButton, pressed && styles.pressed]}
+          onPress={() => router.push('/chat?voz=1')}
+          accessibilityRole="button"
+          accessibilityLabel="Falar com a Gabizinha pelo microfone"
+          accessibilityHint="Abre o chat e começa a ouvir você na hora"
+        >
+          <Text style={styles.voiceButtonText}>🎤  Falar com a Gabizinha</Text>
         </Pressable>
 
         <Pressable
@@ -255,6 +284,19 @@ const styles = StyleSheet.create({
   },
   primaryButtonText: {
     color: '#04121F',
+    fontSize: font.button,
+    fontWeight: '700',
+  },
+  voiceButton: {
+    backgroundColor: 'rgba(56, 189, 248, 0.16)',
+    borderRadius: radius.md,
+    borderWidth: 1.5,
+    borderColor: colors.primarySoft,
+    paddingVertical: 16,
+    alignItems: 'center',
+  },
+  voiceButtonText: {
+    color: colors.primarySoft,
     fontSize: font.button,
     fontWeight: '700',
   },

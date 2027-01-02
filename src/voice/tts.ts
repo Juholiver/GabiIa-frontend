@@ -3,6 +3,12 @@ import * as Speech from 'expo-speech';
 /** Idioma da voz da Gabizinha (regra do PROMPT.md: pt-BR). */
 export const IDIOMA_VOZ = 'pt-BR';
 
+/** Configurações que deixam a voz mais natural (rate > 1 = mais rápido/natural; pitch > 1 = mais aguda/graciosa). */
+export const CONFIG_VOZ: { rate: number; pitch: number } = {
+  rate: 1.05,
+  pitch: 1.1,
+};
+
 export type RetornosTts = {
   /** Chamado quando a fala realmente começa. */
   aoIniciar?: () => void;
@@ -48,8 +54,8 @@ export function falar(texto: string, retornos: RetornosTts = {}): void {
     try {
       Speech.speak(conteudo, {
         language: IDIOMA_VOZ,
-        rate: 0.95,
-        pitch: 1.0,
+        rate: CONFIG_VOZ.rate,
+        pitch: CONFIG_VOZ.pitch,
         onStart: () => {
           if (ativo()) retornos.aoIniciar?.();
         },

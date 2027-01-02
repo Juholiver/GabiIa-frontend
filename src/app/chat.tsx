@@ -19,6 +19,7 @@ import { conversasApi } from '@/api/conversations';
 import { AvatarGabizinha, normalizarMood, type Mood } from '@/components/AvatarGabizinha';
 import { MessageBubble } from '@/components/MessageBubble';
 import { VoiceButton, type EstadoVoz } from '@/components/VoiceButton';
+import { salvarMood } from '@/storage/mood';
 import { obterToken, removerToken } from '@/storage/token';
 import { colors, font, radius, spacing } from '@/theme';
 import {
@@ -53,10 +54,15 @@ function novoId(): string {
  *   as últimas 20 mensagens para continuar a conversa com contexto.
  */
 export default function ChatScreen() {
-  const params = useLocalSearchParams<{ conversationId?: string | string[] }>();
+  const params = useLocalSearchParams<{
+    conversationId?: string | string[];
+    voz?: string | string[];
+  }>();
   const conversationIdInicial = Array.isArray(params.conversationId)
     ? params.conversationId[0]
     : params.conversationId;
+  /** `?voz=1` (botão 🎤 da home): chega no chat com o microfone já escutando. */
+  const vozDireta = (Array.isArray(params.voz) ? params.voz[0] : params.voz) === '1';
 
   const [mensagens, setMensagens] = useState<Mensagem[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(
@@ -180,7 +186,10 @@ export default function ChatScreen() {
 
       setConversationId(resposta.conversation_id);
       // Ausente/inválido → normal (Fase 5).
-      setMood(normalizarMood(resposta.mood));
+      const moodResposta = normalizarMood(resposta.mood);
+      setMood(moodResposta);
+      // Persiste para a Home exibir o mesmo humor ao voltar.
+      void salvarMood(moodResposta);
       setMensagens((atual) => [
         ...atual,
         { id: novoId(), papel: 'assistant', texto: resposta.message },
@@ -285,6 +294,21 @@ export default function ChatScreen() {
   const avisarVozIndisponivel = () => {
     setErro(MENSAGENS_VOZ.indisponivel);
   };
+
+  // Voz direta da home (?voz=1): inicia a escuta uma única vez, sem toque.
+  // O toque seguinte no 🎤 finaliza (press-out → pararEscuta) e envia a fala.
+  const vozAutoIniciadaRef = useRef(false);
+  useEffect(() => {
+    if (!vozDireta || vozAutoIniciadaRef.current || carregandoHistorico) {
+      return;
+    }
+    vozAutoIniciadaRef.current = true;
+    const timer = setTimeout(() => {
+      void iniciarVoz();
+    }, 700);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- iniciarVoz é estável na prática (guardado por refs); roda só ao montar com ?voz=1.
+  }, [vozDireta, carregandoHistorico]);
 
   /** Toque no botão enquanto a Gabizinha fala: interrompe a fala. */
   const interromperFala = () => {

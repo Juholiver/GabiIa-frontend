@@ -31,6 +31,13 @@ Variáveis de ambiente (`.env`):
 ```bash
 npx expo start          # Metro + Expo Go (QR code / emulador)
 npx expo start --android
+npx expo start --web    # navegador (Chrome/Edge) em http://localhost:8081
+```
+
+Para apontar o web/dev para um backend local (ver `CORS_ORIGINS` nele):
+
+```powershell
+$env:EXPO_PUBLIC_API_URL='http://127.0.0.1:8000/api/v1'; npx expo start --web
 ```
 
 Comandos de verificação (usados como "porta" entre as fases):
@@ -41,12 +48,32 @@ npx @expo/agent-cli lint        # ESLint sem erros
 npx @expo/agent-cli status      # estado do projeto/dispositivo
 ```
 
-> O STT de voz (`@react-native-voice/voice`) não roda no Expo Go: exige
-> development build (`npx expo run:android` ou perfil `development` do EAS).
+> **Voz (Fase 7 + voz no PC):**
+> - **Web (Chrome/Edge):** o STT usa a **Web Speech API** do navegador
+>   (`pt-BR`, `src/voice/stt.ts`) — funciona direto, sem build. O botão 🎤 do
+>   chat diz "Segure para falar com a Gabizinha"; a Home tem um botão
+>   **"Falar com a Gabizinha pelo microfone"** que abre o chat já escutando
+>   (`/chat?voz=1`).
+> - **Nativo (Android):** `@react-native-voice/voice` não roda no Expo Go:
+>   exige development build (`npx expo run:android` ou perfil `development`
+>   do EAS).
+> - **TTS:** `expo-speech` em `pt-BR` (`src/voice/tts.ts`, `rate 1.05` /
+>   `pitch 1.1` para soar menos robótica).
 >
 > As notificações locais de lembrete (`expo-notifications`) também exigem
 > development build para funcionar no dispositivo; no Expo Go/web usam a
 > API do navegador (`window.Notification`) como fallback.
+
+## Idioma e humores
+
+- **Português puro:** o prompt do sistema do backend
+  (`GABIZINHA_SYSTEM_PROMPT`) manda responder **sempre em pt-BR** e nunca
+  misturar inglês, salvo pedido explícito do usuário.
+- **Humor "feliz" em qualquer elogio:** qualquer mensagem positiva
+  (elogio, agradecimento, "obrigada", "gostei", cumprimento animado…) →
+  humor `feliz`; ofensas/rudeza → `brava`; resto → `normal`. O chat e a
+  Home trocam o vídeo do avatar conforme o `mood` retornado por `POST /chat`
+  (o último humor fica salvo em `src/storage/mood.ts`).
 
 ## Notificações de lembrete (Fase 8)
 
@@ -68,9 +95,9 @@ src/
 ├── api/client.ts          # base URL + erros amigáveis
 ├── components/            # componentes reutilizáveis (ConfirmDialog)
 ├── notifications/         # expo-notifications + monitor de lembretes (Fase 8)
-├── storage/               # persistência do JWT (Fase 2)
+├── storage/               # persistência do JWT (Fase 2) e do último humor (Fase 10)
 ├── utils/                 # datas (Fase 8)
-├── voice/                 # STT/TTS (Fase 7)
+├── voice/                 # STT/TTS pt-BR (Fase 7): @react-native-voice/voice + Web Speech API no web
 └── theme/                 # cores/spacing extraídos do home.jpg
 app.config.ts              # config Expo (nome, ícone, permissões + plugin expo-notifications)
 eas.json                   # perfis de build (development/preview/production)
@@ -101,12 +128,12 @@ teste real antes de avançar:
 
 0. Backend: campo `mood` ✅
 1. Scaffold do app ✅
-2. API client + autenticação
-3. Home (design do `home.jpg`) + vídeo padrão
-4. Chat por texto
-5. Troca de humor por `mood`
-6. Animações three.js
-7. Voz estilo Alexa
+2. API client + autenticação ✅
+3. Home (design do `home.jpg`) + vídeo padrão ✅
+4. Chat por texto ✅
+5. Troca de humor por `mood` ✅
+6. Animações three.js ✅
+7. Voz estilo Alexa ✅ (STT/TTS pt-BR + Web Speech API no PC)
 8. Conversas, tarefas e notificações ✅ (testado E2E no web headless)
    - Lista de conversas/histórico, continuar conversa (`conversation_id`), excluir com confirmação
    - CRUD de tarefas com query params (sem body JSON): criar, concluir/reabrir, editar, excluir
@@ -116,4 +143,4 @@ teste real antes de avançar:
    - Estados de erro/offline: `client.ts` traduz status 0 (sem rede) e 429 (rate limit) em mensagens amigáveis pt-BR; todas as telas exibem `erroBox`
    - Acessibilidade: `accessibilityRole`/`accessibilityLabel`/`accessibilityState`/`accessibilityHint` em VoiceButton, ConfirmDialog, MessageBubble, tarefas e conversas
    - Ícone/nome do app: `app.config.ts` (`name: 'Gabizinha AI'`, `slug`, `icon`, `adaptiveIcon`)
-10. APK (teste em dispositivo real, Fase 10 do PROMPT.md)
+10. APK ✅ (build `preview` gerado no EAS — **pendente: instalar e testar no celular real**)
